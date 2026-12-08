@@ -44,7 +44,7 @@ Per-question annotation in § 3 shows: the answer's implication, the exact value
 | Red Hat OpenShift | OpenShift Route for ingress (not standard `Ingress` resource); OpenShift Container Storage or external CSI for storage; SCC constraints affect Chainguard image fit. | `cluster.type: openshift`. Often paired with `serviceType: Route` on exposed microservices. |
 | Generic Kubernetes (on-prem) | Deployer-supplied ingress controller; deployer-supplied StorageClass; no workload-identity defaults; usually paired with operator-deployed-dedicated backing services. | `cluster.type: ""` or unset. |
 | Minikube / kind (dev) | Single-node; everything bundled; GPU usually unavailable; ingress via `minikube tunnel` or NodePort. | `cluster.type: minikube`. |
-| Air-gapped on-prem | Same as generic Kubernetes plus image-registry mirroring, getting the model weights on-cluster, and an NVIDIA GPU Operator offline install. **Model-weight mirroring is not the same shape as image mirroring:** the fetch host is hardcoded and there is **no values-based source override**, so the options are pre-seeding the model-cache PVC (not a chart-supported sequence — see `references/air-gapped.md` § 6.5), intercepting `upload.groundx.ai` with internal DNS and trusted TLS, or patching the chart. | `cluster.type: ""` plus `cluster.imagePullSecrets` for mirror, plus per-microservice `image` overrides. Nothing configures the weight source. |
+| Air-gapped on-prem | Same as generic Kubernetes plus image-registry mirroring, getting the model weights on-cluster, and an NVIDIA GPU Operator offline install. **Model-weight mirroring is not the same shape as image mirroring:** the fetch host is hardcoded and there is **no values-based source override**, so the options are pre-seeding the model-cache PVC (follow `references/air-gapped.md` § 6.5 for the Gemma 4 upgrade), intercepting `upload.groundx.ai` with internal DNS and trusted TLS, or patching the chart. | `cluster.type: ""` plus `cluster.imagePullSecrets` for mirror, plus per-microservice `image` overrides. Nothing configures the weight source. |
 
 **Cross-field implications:** Platform choice cascades into § 3.7 (security: Chainguard images often paired with OpenShift / on-prem), § 3.8 (identity: IRSA only on EKS, Workload Identity on AKS / GKE), and § 3.11 (node-group scheme: defaults assume EKS-style labels).
 
@@ -83,7 +83,7 @@ Per-question annotation in § 3 shows: the answer's implication, the exact value
 
 | Option | Implication | Fields pinned |
 | --- | --- | --- |
-| Self-hosted (Gemma 3, default) | Requires GPU per § 3.3. The default values need a 48 GB GPU; a 24 GB card runs one copy with the `cluster-requirements.md` § 2.3 values. No document content leaves the cluster on summary generation. | `summary.api.enabled: true`, `summary.inference.enabled: true`, `summary.inference.model.name`, `summary.inference.deviceUtilize`. |
+| Self-hosted (Gemma 4 E4B, default) | Requires GPU per § 3.3. The default values need a 48 GB GPU; a 24 GB card runs one copy with the `cluster-requirements.md` § 2.3 values. No document content leaves the cluster on summary generation. | `summary.api.enabled: true`, `summary.inference.enabled: true`, `summary.inference.model.name`, `summary.inference.deviceUtilize`. |
 | External — OpenAI | Document content leaves cluster on every summary call. Outbound API key required. Allow egress to `api.openai.com`. | `summary.api.enabled: false`, `summary.inference.enabled: false`, `summary.existing.serviceType: openai`, `summary.existing.apiKey`, `engines.default.engineId`. |
 | External — OpenAI-base64 | Same as OpenAI but base64-encodes image data in-request vs URL. Use when the model endpoint can't reach the cluster's storage. | `summary.existing.serviceType: openai-base64`, `engines.default.engineId`. |
 | External — Azure OpenAI | Same trust-boundary implications as OpenAI; Azure-hosted endpoint. | `summary.existing.serviceType: azure`, `summary.existing.url`, `summary.existing.apiKey`, `engines.default.engineId`. |
@@ -193,8 +193,8 @@ For AWS RDS through RDS Proxy (both endpoints, the proxy CA, the pre-created app
 | Option | Fields pinned |
 | --- | --- |
 | None — standard deployment | No fields pinned beyond the chart defaults. |
-| FedRAMP / SOC2-stringent (Chainguard images) | `imageType: chainguard`. Pods run as UID `65532`. Storage classes must permit non-root file ownership. `cluster.imagePullSecrets: [<chainguard-pull-secret>]`. `busybox.image` overridden to a Chainguard variant. |
-| Air-gapped | Image registry mirroring: every microservice `image` field overridden to point at the in-network mirror; `busybox.image` overridden; NVIDIA GPU Operator and ingress controller charts also overridden. The weights are a separate problem — model-weight mirroring has **no values.yaml override** to re-point (unlike the image fields above), so it is handled out-of-band via the options in `references/air-gapped.md` § 6.5. |
+| FedRAMP / SOC2-stringent (Chainguard images) | `imageType: chainguard`. Pods run as UID `65532`. Storage classes must permit non-root file ownership. `cluster.imagePullSecrets: [<chainguard-pull-secret>]`. `busybox.image` overridden to a Chainguard variant (from chart 0.3.0 the image must include `flock`). |
+| Air-gapped | Image registry mirroring: every microservice `image` field overridden to point at the in-network mirror; `busybox.image` overridden (from chart 0.3.0 the image must include `flock`); NVIDIA GPU Operator and ingress controller charts also overridden. The weights are a separate problem — model-weight mirroring has **no values.yaml override** to re-point (unlike the image fields above), so it is handled out-of-band via the options in `references/air-gapped.md` § 6.5. |
 | Custom CA / TLS | Configure each supported surface: `<microservice>.ingress.tls[]` for ingress, `db.existing.rootCerts` for DB trust, and the backing service's own TLS fields. On the 0.2.8 chart line and later, `fileAccess.caSecretName` names a pre-created Secret whose `ca.crt` holds a complete bundle (public roots plus the private CA) for every other outbound endpoint; confirm the chart with the render probe in `tls-and-certs.md` § 3.2, and ask for each operator-run TLS endpoint whether its certificate comes from a public or a private CA (`tls-and-certs.md` § 3.3). `cluster.tls.existingSecret` is accepted by the schema but does not change rendered resources or mount a Secret. |
 
 **Cross-field implications:** Chainguard + air-gapped often paired (FedRAMP). Custom CA can stack on either.
@@ -307,7 +307,7 @@ Five named archetypes. When a deployment matches an archetype exactly, the agent
 - 3.1 Target platform → AWS EKS.
 - 3.2 Deployment mode → Full platform.
 - 3.3 GPU availability → Yes; a 48 GB summary GPU for the default summary values, or a 24 GB one with the single-copy values in `cluster-requirements.md` § 2.3.
-- 3.4 Summary engine → Self-hosted (Gemma 3).
+- 3.4 Summary engine → Self-hosted (Gemma 4 E4B).
 - 3.5 Backing services → Cloud-managed across the board (S3 / RDS / ElastiCache / AWS OpenSearch managed / SQS).
 - 3.6 Capability toggles → Extract: per deployment. Workspace: per deployment. OCR: Tesseract default.
 - 3.7 Security → Standard (non-Chainguard).

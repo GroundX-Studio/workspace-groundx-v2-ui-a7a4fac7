@@ -104,6 +104,7 @@ Chart-level default LLM engine — sets the default model id, reasoning-effort t
 - **Default:** chart-built default busybox image; `imagePullPolicy` follows `cluster.imagePullPolicy`.
 - **Description:** Container image used by the chart's init containers (probe-and-wait dependencies, etc.). Air-gapped deployments override this to point at the mirrored image.
 - **When to change:** Air-gapped deployments. Chainguard / FedRAMP-stringent deployments override to a Chainguard busybox variant.
+- **`flock` requirement:** from chart 0.3.0 the override image must include `flock`, or the inference `download-model` init container exits 1 at once (`upgrades.md` § 13).
 
 ### 2.10 `logLevel`
 
@@ -408,9 +409,6 @@ The layout pipeline is a sub-tree of microservices (`layout.api`, `layout.correc
 - **`layout.api`** — CPU microservice. Exposes the layout API. Plus `layout.api.{ingress.* (common ingress shape, see § 5.10), serviceType, timeout, threads, workers}` for external exposure and request tuning.
 - **`layout.inference`** — GPU microservice. Defaults to `nvidia.com/gpu: 1` requests and limits. ~2.5 GB GPU memory per worker+thread (chart default `1 × 6`). For GPU sizing details see `references/cluster-requirements.md` § 2.2 and `references/node-groups.md` § 3. Vision-model-specific fields:
   - **`deviceType`** (string) — `"gpu"` (default) or `"cpu"` for CPU fallback.
-  - **`model.name`** (string) — Hugging Face model identifier (e.g., `google/gemma-3-4b-it`).
-  - **`model.dataType`** (string) — `"bfloat16"`, `"bfloat8"`, etc.
-  - **`model.maxInputTokens`** / **`model.maxOutputTokens`** / **`model.maxRequests`** / **`model.swapSpace`** (int) — vLLM-style tuning knobs.
   - **`pvc.{access, class, name, capacity}`** — Optional PVC for model-weight caching (avoid re-downloading on every pod restart).
   - **`queue`** (string) — Internal queue name override.
   - **`runtimeClassName`** (string) — Kubernetes `runtimeClass`, e.g., `"nvidia"` for the standard GPU Operator runtime, `"nvidia-container-runtime"` on AKS.
@@ -448,7 +446,7 @@ Two flavors of summary execution:
 
 **Flavor A — self-hosted summary stack** (default):
 - `summary.api.enabled: true` — Service-side wrapper around the inference model.
-- `summary.inference.enabled: true` — GPU inference. Gemma 3 model. The default 2 copies at `summary.inference.deviceUtilize: 0.48` are sized for a 48 GB GPU; for a 24 GB card see `references/cluster-requirements.md` § 2.3.
+- `summary.inference.enabled: true` — GPU inference. Gemma 4 E4B model. The default 2 copies at `summary.inference.deviceUtilize: 0.48` are sized for a 48 GB GPU; for a 24 GB card see `references/cluster-requirements.md` § 2.3.
 - `summaryClient` calls the in-cluster `summary-api`.
 
 `summary.api.*` (common pattern) plus:
@@ -463,7 +461,7 @@ Two flavors of summary execution:
 - **`summary.inference.model.{name, dataType, maxInputTokens, maxOutputTokens, maxRequests, swapSpace}`** — vLLM-style tuning. `name` is the Hugging Face model id.
 - **`summary.inference.model.kwargs`** (dict) — Accepted by the schema but read by no chart template on 0.2.7, so it has no effect. It never reached the summary inference server; on chart 0.2.6 it served only as the extract agent's fallback `model_kwargs`. Set extract-side arguments with `extract.agent.model.kwargs` (§ 5.7).
 - **`summary.inference.model.reasoningEffort`** (string) — Per-microservice override of the chart-default reasoning effort.
-- **`summary.inference.pvc.{access, class, name, capacity}`** — Optional PVC for model-weight caching.
+- **`summary.inference.pvc.{access, class, name, capacity}`**. These settings configure the shared summary model cache. On the Gemma 4 chart, the default claim is `summary-model-40gi` at 40Gi. A custom `name` without `capacity` requests 20Gi. When naming a new claim, set `capacity: 40Gi` or more on storage that enforces the requested size.
 - **`summary.inference.queue`** — Internal queue name override.
 - **`summary.inference.runtimeClassName`** — Kubernetes `runtimeClass` for the GPU runtime.
 - **`summary.inference.updateStrategy`** (string) — Deployment update strategy. Set `"Recreate"`: summary requests no GPU, so the default rolling update starts a new copy beside the old one, and on a GPU the running copies already fill the new copy fails to load. With `Recreate` summary is down for the drain time plus model load on each upgrade that changes the summary pod (the drain applies on the 0.2.8 chart line and later; see the ranker and summary inference grace period entry in § 5.2). See `references/upgrades.md` § 8.
@@ -703,7 +701,7 @@ The table below captures the most load-bearing field interactions a deployer nee
 | `extract.agent.serviceType: bedrock` | Set `extract.agent.apiBaseUrl` and `modelId`, provide `GROUNDX_AGENT_API_KEY` through `extract.agent.apiKey`, `extract.agent.existingSecret`, or `cluster.secrets`. The chart does not check these; the extract services reject an incomplete configuration when a request is made. Non-Bedrock requests keep their configured image transport. Page-image transport by storage type: `references/engines.md` § 8. |
 | `extract.save.driveId` + `extract.save.templateId` set | Provide `extract.save.gcpCredentials` (inline JSON or via `--set-file`) OR `extract.save.existingSecret: true` + `extract.save.secretName`. Allow egress to Google Drive / Sheets APIs. |
 | `layout.ocr.type: google` | Supply the GCP service-account JSON key file either as a chart-packaged file (e.g. at `files/ocr/credentials.json`) set via `layout.ocr.credentials`, or — on chart 0.2.7 — as a pre-created Secret referenced through the top-level `google.existingSecret` value (leave `layout.ocr.credentials` unset); either way the chart mounts the key at `/app/credentials.json` in the layout-ocr pod. With the packaged-file path, Chart materializes a Secret mounted into the layout-ocr pod. Set `layout.ocr.project` to the GCP project id. Allow egress to `vision.googleapis.com`. Page images leave the cluster on each OCR call. |
-| `imageType: chainguard` | Pods run as UID `65532`. Storage classes / volumes must permit non-root file ownership. Provide a Chainguard image-pull secret in `cluster.imagePullSecrets`. Override `busybox.image` to a Chainguard variant. |
+| `imageType: chainguard` | Pods run as UID `65532`. Storage classes / volumes must permit non-root file ownership. Provide a Chainguard image-pull secret in `cluster.imagePullSecrets`. Override `busybox.image` to a Chainguard variant (from chart 0.3.0 the image must include `flock`). |
 | `file.existing.serviceType: s3` | Set `file.existing.region`. Provide AWS credentials in `file.{username,password}`, via a `cluster.secrets`-referenced Secret, or via IRSA bound to `serviceAccount.name`. |
 | `cache.existing.addr` | Set `cache.enabled: false` (to skip bundled Redis) and provide endpoint + port + (if applicable) SSL / cluster-mode flags. Set `cache.metrics.enabled: false` so the metrics server shares this Redis and its `cache.password` / `cache.username`, or set `cache.metrics.existing` plus `cache.metrics.password` for a separate metrics Redis (§ 4.1, `tls-and-certs.md` § 4.3). |
 | `db.existing.{ro,rw}` | Set `db.enabled: false`. Provide `db.{username,password}` inline or via Secret. Provide `db.existing.rootCerts` when the endpoint requires TLS. |
