@@ -1,7 +1,7 @@
 {
   "repo": "GroundX-Studio/groundx-agent-harness",
   "ref": "main",
-  "commit": "52e89c28363787db956242fed4ff229e4fe0e1ed",
+  "commit": "7ff0c7eb2be6a2595d000293baf26a1dadae0cc9",
   "fileCount": 167,
   "files": [
     "RESPONSE_STYLE.md",
