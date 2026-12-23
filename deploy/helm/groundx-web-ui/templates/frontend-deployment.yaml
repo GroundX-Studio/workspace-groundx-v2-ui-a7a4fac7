@@ -20,6 +20,8 @@ spec:
         {{- include "groundx-web-ui.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: frontend
     spec:
+      affinity:
+        {{- include "groundx-web-ui.memoryNodePreference" . | nindent 8 }}
       {{- if .Values.imagePullSecretName }}
       imagePullSecrets:
         - name: {{ .Values.imagePullSecretName }}

@@ -27,3 +27,15 @@ groundx.io/environment: {{ .Values.environment | quote }}
 app.kubernetes.io/name: {{ include "groundx-web-ui.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
+
+{{- define "groundx-web-ui.memoryNodePreference" -}}
+nodeAffinity:
+  preferredDuringSchedulingIgnoredDuringExecution:
+    - weight: 100
+      preference:
+        matchExpressions:
+          - key: eyelevel_node
+            operator: In
+            values:
+              - eyelevel-cpu-memory
+{{- end -}}
