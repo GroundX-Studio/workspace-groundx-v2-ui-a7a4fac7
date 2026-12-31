@@ -35,8 +35,7 @@ Query-Object (`ContentScope` → `compileScopeFilter`), orthogonal decomposition
 (escape the combinatorial fork explosion), narrow-waist interfaces.
 
 ## 2. TDD — failing test first, every change
-No exceptions for "small". Write the failing user-visible test, then implement,
-then refactor. discipline §1.
+Follow [discipline §1](discipline.md) for every change.
 
 ## 3. Adversarial review after every task
 A task is not done until a hostile review of its output passes — against the

@@ -10,8 +10,8 @@ this file is the 5-minute "what does a good commit + PR look like."
 2. Read [`docs/agents/discipline.md`](docs/agents/discipline.md) — TDD,
    secret hygiene, definition of done, OpenSpec planning, round-trip
    contract (Rule 9).
-3. Run `npm test` from the repo root. Everything should be green
-   before you start touching code.
+3. Run `npm test` from the repo root. Expect a green baseline unless
+   an existing test already reproduces the issue.
 
 ## The flow
 
@@ -19,12 +19,8 @@ this file is the 5-minute "what does a good commit + PR look like."
 failing test  →  implementation  →  refactor  →  drift guards  →  commit
 ```
 
-1. **Failing test first** (Rule 1). No exceptions for "small" changes.
-   - App: `app/src/**/*.test.tsx` with `renderWithOnboardingProviders`
-   - Middleware: `middleware/src/**/*.test.ts` with vitest +
-     supertest
-   - Round-trip closure tests live in
-     `middleware/src/apiRouteContract.test.ts`
+1. Follow the [testing guide](docs/agents/testing.md). Confirm the expected
+   failure before implementation. Reuse an existing test when it catches the issue.
 2. **Plan via OpenSpec** if the change is cross-cutting. New
    capability or behavior contract → open a change proposal under
    [`openspec/changes/<change-id>/`](openspec/changes/) with
@@ -84,8 +80,8 @@ npx vitest run                # in both app/ and middleware/
 OPENSPEC_TELEMETRY=0 npx @fission-ai/openspec@1.3.1 validate --all --strict
 ```
 
-`npm test` from the repo root wraps most of this. e2e
-(`npm run test:e2e`) is on-demand — too slow for the inner loop.
+`npm test` from the repo root wraps most of this. See the
+[testing guide](docs/agents/testing.md#e2e) for live browser checks.
 
 ## PR description template
 
@@ -100,7 +96,7 @@ OPENSPEC_TELEMETRY=0 npx @fission-ai/openspec@1.3.1 validate --all --strict
 
 ## Test plan
 
-- [ ] Failing test added first (Rule 1)
+- [ ] Confirmed the expected failure before the change and a pass afterward.
 - [ ] Drift guards green (widget-contract, no-hardcoded-styles)
 - [ ] Rule 9 closure passes (round-trip + dead-column + dead-endpoint + dead-context)
 - [ ] `npm test` green
