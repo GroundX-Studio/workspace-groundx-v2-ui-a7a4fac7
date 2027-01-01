@@ -1,6 +1,14 @@
 # Testing
 
-Test layers, conventions, what runs when.
+Before changing behavior, trace the user action through the affected view,
+middleware and stored state. Run the check that should fail. If none does,
+prefer extending the existing interaction or contract test with its fixtures.
+Confirm the expected failure first, implement the change, then refactor with
+the suite green. Preserve required round trips and widget checks.
+
+Weigh the likelihood and impact of a failure against the setup and runtime
+of each case. The live suite can expose failures a fake client misses.
+Check which tests run on pull requests before relying on them for review.
 
 ## Layers
 
@@ -14,22 +22,17 @@ Test layers, conventions, what runs when.
 | Vite alias | plain node script | `scripts/test-vite-alias.mjs` | Every `npm test` via `test:alias` |
 | Setup-env smoke | plain node script | `scripts/test-setup-local-env.mjs` | Every `npm test` via `test:setup-env` |
 | Line-ending guard | plain node script | `scripts/check-line-endings.mjs` | Every `npm test` via `check:line-endings` |
-| E2E browser | Playwright + Chromium | `app/e2e/*.spec.ts` | `npm run test:e2e` (demand-driven, slow) |
-
-Current counts:
-- App: 481 vitest tests
-- Middleware: 158 vitest tests
-- Total inner-loop: 639
+| E2E browser | Playwright + Chromium | `app/e2e/*.spec.ts` | See [E2E](#e2e) below |
 
 ## TDD discipline applied per layer
 
-| Layer | "Failing test first" looks like |
+| Layer | Examples of checks to use or extend before implementation |
 |---|---|
-| App view | Write `<View>.test.tsx` asserting the rendered shape (testids, text content) BEFORE writing the JSX |
-| Frontend hook / store | Write a Harness component that exercises the hook, assert state transitions, BEFORE writing the reducer |
-| Middleware route | Add a `request(app).post(...)` block in `apiRouteContract.test.ts` BEFORE adding the route in `app.ts` |
-| Middleware service | Co-located `.test.ts` with the function signature you want — assert against a stub'd dependency BEFORE implementing |
-| Deploy asset | Extend `scripts/test-deploy-assets.mjs` with the structural assertion (regex / `includes` / `assert.deepStrictEqual`) BEFORE editing the workflow or chart |
+| App view | Assert what the user sees after the interaction |
+| Frontend hook / store | Exercise the hook and check state transitions |
+| Middleware route | Check the response and relevant side effects in `apiRouteContract.test.ts` |
+| Middleware service | Exercise the service through its public contract |
+| Deploy asset | Check the affected deployment behavior in `scripts/test-deploy-assets.mjs` |
 
 ## Common test harnesses
 
@@ -187,8 +190,9 @@ Playwright lives in `app/e2e/`. Today's suites:
 | `onboarding-utility.spec.ts` | Golden journey F1 → F2 → F3 → F5. axe a11y sweep |
 | `onboarding-loan.spec.ts` | Loan scenario with the JSON render-mode toggle + cross-doc citation chips |
 
-Run via `npm run test:e2e`. Slow (~30s+); demand-driven only. The
-unit + contract layers carry most of the regression weight.
+[Pull request CI](../../.github/workflows/ci.yml) runs `npm test` and preview
+smoke. The [integration workflow](../../.github/workflows/integration.yml)
+runs live Playwright checks daily and on demand with `npm run test:e2e`.
 
 ### E2E runs against LIVE GroundX — assert invariants, not fixtures (2026-06-02)
 

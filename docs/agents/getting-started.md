@@ -52,7 +52,7 @@ commands, and why this needs to move out of `.env.local` long-term.
 npm run dev              # Start app + middleware on 5173 + 3001
 npm test                 # Vitest across app + middleware
 npm run scan:secrets     # Static scan for committed secrets
-npm run test:e2e         # Playwright (slow; demand-driven)
+npm run test:e2e         # Live Playwright suite, see testing.md
 npm run verify:preview   # Smoke test that the dev preview actually serves
 ```
 
@@ -63,8 +63,8 @@ app unit + middleware unit. Anything you break shows up here.
 
 Workflow (for any new view under `app/src/views/Onboarding/`):
 
-1. Write the failing test (`<View>.test.tsx`) with the assertions
-   that describe the wanted behavior. Use
+1. Follow [the testing guide](testing.md) to reproduce the expected
+   failure in the view. Use
    `renderWithOnboardingProviders` from `app/src/test/`.
 2. Implement the view.
 3. Wire into `OnboardingShell.tsx`'s `canvasContent` switch if it's
@@ -81,8 +81,8 @@ Useful patterns to lift from existing views:
 
 ## Adding a middleware endpoint
 
-1. Write the failing test in `middleware/src/apiRouteContract.test.ts`
-   (supertest pattern is already there for every existing endpoint).
+1. Follow [the testing guide](testing.md) to exercise the route in
+   `middleware/src/apiRouteContract.test.ts` before implementation.
 2. Add the route in `middleware/src/app.ts`.
 3. If it touches the repo, extend `AppRepository` interface +
    `MemoryAppRepository` + `MySqlAppRepository`.

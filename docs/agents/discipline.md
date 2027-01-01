@@ -5,20 +5,11 @@ read this one.
 
 ## 1. TDD — failing test first, every change
 
-No exceptions for "small" changes. Write the failing test, then
-implement, then refactor. If you can't write the test first, that's
-a signal the change is poorly scoped — back off and re-scope.
-
-Test layers:
-- App: `vitest run` under `app/`.
-- Middleware: `vitest run` under `middleware/`.
-- Contract: `npm run test:deploy` (Helm chart + deploy workflow
-  shape) and `npm run scan:secrets`.
-- E2E: `npm run test:e2e` (Playwright; only on demand — too slow
-  for inner loop).
-
-The full inner loop is `npm test`, which runs everything except
-e2e. Always green before pushing.
+Follow the [testing guide](testing.md) for every change, including small ones.
+Test the user-visible outcome. If you cannot demonstrate the expected
+failure first, narrow the change.
+Keep `npm test` green before pushing. The [test layers](testing.md#layers)
+list additional checks, including secret scanning and live browser tests.
 
 ## 2. Never commit secrets
 
